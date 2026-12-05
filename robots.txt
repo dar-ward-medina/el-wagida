@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://el-wagida.pages.dev/sitemap.xml
