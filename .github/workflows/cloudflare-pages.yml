@@ -1,0 +1,40 @@
+name: El Wagida Cloudflare Pages (preview only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: el-wagida-preview
+  cancel-in-progress: false
+jobs:
+  verify-preview:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare a temporary upload folder
+        run: python3 .github/scripts/el-wagida-pages.py prepare "$RUNNER_TEMP/wagida-site"
+      - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
+        id: deploy
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy ${{ runner.temp }}/wagida-site --project-name=el-wagida --branch=ci-parity-preview --commit-hash=${{ github.sha }}
+      - name: Require a verified preview deployment
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.deployment-url }}
+          PAGES_ENV: ${{ steps.deploy.outputs.pages-environment }}
+        run: |
+          test "$PAGES_ENV" = preview
+          case "$PREVIEW_URL" in
+            https://*.el-wagida.pages.dev) ;;
+            *) echo 'Expected an El Wagida preview address'; exit 1 ;;
+          esac
+          for attempt in 1 2 3; do
+            if python3 .github/scripts/el-wagida-pages.py verify "$PREVIEW_URL"; then exit 0; fi
+            sleep 5
+          done
+          exit 1
